@@ -17,6 +17,14 @@
 
                 @if ($user?->isStaff())
                     <li class="nav-item"><a class="nav-link @if(request()->routeIs('librarian.dashboard')) active @endif" href="{{ route('librarian.dashboard') }}">{{ __('Circulation Desk') }}</a></li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle @if(request()->routeIs('librarian.inventory.*')) active @endif" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">{{ __('Inventory') }}</a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="{{ route('librarian.inventory.books') }}">{{ __('Books') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ route('librarian.inventory.authors') }}">{{ __('Authors') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ route('librarian.inventory.categories') }}">{{ __('Categories') }}</a></li>
+                        </ul>
+                    </li>
                 @endif
 
                 @if ($user?->isAdmin())

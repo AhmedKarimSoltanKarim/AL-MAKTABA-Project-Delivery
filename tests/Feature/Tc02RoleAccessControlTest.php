@@ -24,7 +24,12 @@ class Tc02RoleAccessControlTest extends TestCase
 
     private const MEMBER_ROUTES = ['member.dashboard', 'member.profile'];
 
-    private const LIBRARIAN_ROUTES = ['librarian.dashboard'];
+    private const LIBRARIAN_ROUTES = [
+        'librarian.dashboard',
+        'librarian.inventory.books',
+        'librarian.inventory.authors',
+        'librarian.inventory.categories',
+    ];
 
     private const ADMIN_ROUTES = ['admin.dashboard', 'admin.users'];
 
@@ -88,9 +93,10 @@ class Tc02RoleAccessControlTest extends TestCase
     {
         $this->get('/admin/dashboard')->assertStatus(301)->assertRedirect('/admin');
         $this->get('/librarian/desk')->assertStatus(301)->assertRedirect('/librarian');
+        $this->get('/librarian/inventory')->assertStatus(301)->assertRedirect('/librarian/inventory/books');
 
         $admin = User::factory()->admin()->create();
-        $this->actingAs($admin)->followingRedirects()->get('/librarian/desk')->assertOk()->assertSee('Circulation desk');
+        $this->actingAs($admin)->followingRedirects()->get('/librarian/inventory')->assertOk()->assertSee('Inventory');
     }
 
     #[TestDox('TC-02.10 Members view and update their profile; other roles cannot reach it')]
@@ -171,6 +177,7 @@ class Tc02RoleAccessControlTest extends TestCase
                 $keys[] = ucfirst($case->value);
             }
         }
+        array_push($keys, ...array_keys((require database_path('data/catalog.php'))['categories']));
 
         // Checks lang/ar.json and lang/ar/*.php (e.g. validation.email), without falling back to English.
         $missing = array_values(array_filter(array_unique($keys), fn (string $key) => ! Lang::hasForLocale($key, 'ar')));
