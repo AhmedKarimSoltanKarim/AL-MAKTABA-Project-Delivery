@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Book;
+use App\Rules\Isbn;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -27,7 +28,7 @@ class BookRequest extends FormRequest
             'isbn' => [
                 'required',
                 'string',
-                'regex:/^(97[89])?\d{9}[\dX]$/',
+                new Isbn(),
                 Rule::unique('books', 'isbn')->ignore($book?->id),
             ],
             'category_id' => ['required', 'uuid', 'exists:categories,id'],

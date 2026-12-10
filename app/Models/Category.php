@@ -26,9 +26,22 @@ class Category extends Model
     {
         static::saving(function (Category $category): void {
             if (blank($category->slug) || $category->isDirty('name')) {
-                $category->slug = Str::slug($category->name);
+                $category->slug = static::uniqueSlug($category->name, $category->getKey());
             }
         });
+    }
+
+    // Names like "C++" and "C#" both slug to "c", and symbol-only names slug to "".
+    private static function uniqueSlug(string $name, ?string $ignoreId): string
+    {
+        $base = rtrim(substr(Str::slug($name), 0, 130), '-') ?: 'category';
+        $slug = $base;
+
+        for ($n = 2; static::where('slug', $slug)->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))->exists(); $n++) {
+            $slug = "{$base}-{$n}";
+        }
+
+        return $slug;
     }
 
     public function books(): HasMany
