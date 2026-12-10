@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Enums\RoleType;
 use App\Http\Requests\UserRequest;
+use App\Models\Book;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -26,8 +27,8 @@ class AdminController extends Controller
         return view('admin.dashboard', [
             'roleCounts' => $roleCounts,
             'stats' => [
-                'titles' => 0, // TODO: wire catalog count
-                'copies' => 0,
+                'titles' => Book::count(),
+                'copies' => (int) Book::sum('total_copies'),
                 'activeLoans' => 0, // TODO: wire borrowing records
                 'overdue' => 0,
                 'pendingReservations' => 0, // TODO: wire reservations
