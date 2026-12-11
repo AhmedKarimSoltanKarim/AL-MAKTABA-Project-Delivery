@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\RoleType;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Lang;
@@ -32,6 +33,28 @@ class Tc02RoleAccessControlTest extends TestCase
     ];
 
     private const ADMIN_ROUTES = ['admin.dashboard', 'admin.users'];
+
+    #[TestDox('TC-02.1c PostgreSQL serves substring search from trigram indexes (no dead full-text index)')]
+    public function test_tc_02_pgsql_search_uses_trigram_indexes(): void
+    {
+        if (DB::getDriverName() !== 'pgsql') {
+            $this->markTestSkipped('Trigram indexes are PostgreSQL-only; run with phpunit.pgsql.xml.');
+        }
+
+        $indexes = collect(DB::select("SELECT indexname FROM pg_indexes WHERE tablename IN ('books', 'authors')"))->pluck('indexname');
+        $this->assertNotContains('books_search_idx', $indexes);
+        foreach (['books_title_trgm', 'books_isbn_trgm', 'books_publisher_trgm', 'authors_name_trgm'] as $index) {
+            $this->assertContains($index, $indexes);
+        }
+
+        // Tiny test tables favour a sequential scan; disable it to see which index the planner can use.
+        DB::statement('SET LOCAL enable_seqscan = off');
+        $plan = collect(DB::select('EXPLAIN SELECT * FROM books WHERE title ILIKE ?', ['%muqad%']))
+            ->map(fn ($row) => array_values((array) $row)[0])
+            ->implode("\n");
+
+        $this->assertStringContainsString('books_title_trgm', $plan);
+    }
 
     #[TestDox('TC-02.2 Guests are redirected to login from every protected portal')]
     public function test_tc_02_guests_are_redirected_from_portals(): void

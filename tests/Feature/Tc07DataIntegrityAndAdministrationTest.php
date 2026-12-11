@@ -141,6 +141,22 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
         $this->assertModelMissing($fresh);
     }
 
+    #[TestDox('TC-07.10b Dashboard reports catalogue analytics; circulation metrics default to zero until Parts 4-6')]
+    public function test_tc_07_dashboard_catalogue_analytics(): void
+    {
+        Book::factory()->copies(2)->create();
+        Book::factory()->copies(3)->create();
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('roleCounts', fn ($counts) => (int) $counts['admin'] === 1)
+            ->assertViewHas('stats', fn (array $stats) => $stats['titles'] === 2 && $stats['copies'] === 5
+                && $stats['activeLoans'] === 0 && $stats['overdue'] === 0 && $stats['pendingReservations'] === 0
+                && $stats['unpaidFines'] === 0.0 && $stats['collectedFines'] === 0.0)
+            ->assertViewHas('recentLoans', fn ($loans) => $loans->isEmpty());
+    }
+
     #[TestDox('TC-07.11 Admins cannot demote, deactivate or delete themselves')]
     public function test_tc_07_admin_self_protection(): void
     {
