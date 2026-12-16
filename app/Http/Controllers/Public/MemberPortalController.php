@@ -15,8 +15,12 @@ class MemberPortalController extends Controller
     {
         $member = $request->user();
 
-        // Loans, fines and reservations join the dashboard in Parts 4-6.
-        return view('member.dashboard', ['member' => $member]);
+        return view('member.dashboard', [
+            'member' => $member,
+            'activeLoans' => $member->activeLoans()->with('book.author')->orderBy('due_at')->get(),
+            'outstandingFines' => $member->outstandingFineTotal(),
+            'maxLoans' => config('library.max_active_loans'),
+        ]);
     }
 
     public function profile(Request $request): View
@@ -25,7 +29,7 @@ class MemberPortalController extends Controller
 
         return view('member.profile', [
             'member' => $member,
-            'loanCount' => 0, // TODO: wire borrowing records
+            'loanCount' => $member->borrowRecords()->count(),
         ]);
     }
 
@@ -47,6 +51,17 @@ class MemberPortalController extends Controller
         $member->save();
 
         return back()->with('success', __('Your profile has been updated.'));
+    }
+
+    public function loans(Request $request): View
+    {
+        return view('member.loans', [
+            'loans' => $request->user()
+                ->borrowRecords()
+                ->with('book.author')
+                ->latest('borrowed_at')
+                ->get(),
+        ]);
     }
 
 }

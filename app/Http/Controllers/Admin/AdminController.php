@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Enums\RoleType;
 use App\Http\Requests\UserRequest;
 use App\Models\Book;
+use App\Models\BorrowRecord;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -29,20 +30,20 @@ class AdminController extends Controller
             'stats' => [
                 'titles' => Book::count(),
                 'copies' => (int) Book::sum('total_copies'),
-                'activeLoans' => 0, // TODO: wire borrowing records
-                'overdue' => 0,
+                'activeLoans' => BorrowRecord::active()->count(),
+                'overdue' => BorrowRecord::active()->where('due_at', '<', now())->count(),
                 'pendingReservations' => 0, // TODO: wire reservations
                 'unpaidFines' => 0.0, // TODO: wire fines
                 'collectedFines' => 0.0,
             ],
-            'recentLoans' => collect(),
+            'recentLoans' => BorrowRecord::with(['user', 'book'])->latest('borrowed_at')->limit(10)->get(),
         ]);
     }
 
     public function users(): View
     {
         return view('admin.users', [
-            'users' => User::orderBy('name')->get(),
+            'users' => User::withCount(['activeLoans'])->orderBy('name')->get(),
             'roles' => RoleType::cases(),
         ]);
     }

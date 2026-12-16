@@ -6,33 +6,37 @@ use App\Models\Author;
 use App\Models\Book;
 use App\Models\Category;
 use App\Models\User;
+use App\Services\CirculationService;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class DatabaseSeeder extends Seeder
 {
-    public function run(): void
+    public function run(CirculationService $circulation): void
     {
-        DB::transaction(function (): void {
-            User::factory()->admin()->create([
+        DB::transaction(function () use ($circulation): void {
+            $admin = User::factory()->admin()->create([
                 'name' => 'Ahmed Karim',
                 'email' => 'admin@almaktaba.test',
             ]);
 
-            User::factory()->librarian()->create([
+            $librarian = User::factory()->librarian()->create([
                 'name' => 'Layla Haddad',
                 'email' => 'librarian@almaktaba.test',
             ]);
 
-            User::factory()->member()->create([
+            $member = User::factory()->member()->create([
                 'name' => 'Omar Farouk',
                 'email' => 'member@almaktaba.test',
                 'membership_number' => 'MBR-00-000001',
             ]);
 
-            User::factory()->member()->count(12)->create();
+            $others = User::factory()->member()->count(12)->create();
 
-            $this->seedCatalog();
+            $books = $this->seedCatalog();
+
+            $this->seedCirculation($circulation, $librarian, $member, $others->first(), $books);
         });
     }
 
@@ -81,4 +85,25 @@ class DatabaseSeeder extends Seeder
         return $books;
     }
 
+    /**
+     * A little history so dashboards are not empty: four active loans,
+     * three of them overdue.
+     *
+     * @param array<string, Book> $books
+     */
+    private function seedCirculation(
+        CirculationService $circulation,
+        User $librarian,
+        User $member,
+        User $other,
+        array $books,
+    ): void {
+        Carbon::setTestNow(now()->subDays(25));
+        $circulation->checkout($member, $books['9780132350884'], $librarian);
+        $circulation->checkout($member, $books['9780385264662'], $librarian);
+        $circulation->checkout($other, $books['9780062316097'], $librarian);
+
+        Carbon::setTestNow();
+        $circulation->checkout($other, $books['9781449373320'], $librarian);
+    }
 }

@@ -70,6 +70,7 @@
     <footer class="border-top bg-body py-3 mt-4">
         <div class="container small text-body-secondary d-flex justify-content-between flex-wrap gap-2">
             <span>&copy; {{ date('Y') }} {{ config('app.name') }} &middot; {{ __('Library Management System') }}</span>
+            <a href="{{ route('catalog.index') }}" class="text-decoration-none">{{ __('Browse the catalog') }}</a>
         </div>
     </footer>
 

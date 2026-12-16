@@ -28,7 +28,7 @@
                 <tbody>
                     @foreach ($categories as $category)
                         <tr>
-                            <td>{{ __($category->name) }}</td>
+                            <td><a href="{{ route('catalog.index', ['category' => $category->id]) }}">{{ __($category->name) }}</a></td>
                             <td><code>{{ $category->slug }}</code></td>
                             <td class="text-body-secondary small">{{ \Illuminate\Support\Str::limit($category->description, 80) }}</td>
                             <td class="text-end">{{ $category->books_count }}</td>

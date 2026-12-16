@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BorrowStatus;
 use App\Enums\RoleType;
+use App\Models\Author;
+use App\Models\Book;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -23,16 +26,66 @@ class Tc02RoleAccessControlTest extends TestCase
     use InteractsWithCirculation;
     use RefreshDatabase;
 
-    private const MEMBER_ROUTES = ['member.dashboard', 'member.profile'];
+    private const MEMBER_ROUTES = ['member.dashboard', 'member.profile', 'member.loans'];
 
     private const LIBRARIAN_ROUTES = [
         'librarian.dashboard',
+        'librarian.history',
         'librarian.inventory.books',
         'librarian.inventory.authors',
         'librarian.inventory.categories',
     ];
 
     private const ADMIN_ROUTES = ['admin.dashboard', 'admin.users'];
+
+    #[TestDox('TC-02.1 Public catalog is reachable by guests and supports search')]
+    public function test_tc_02_public_pages_are_accessible_to_guests(): void
+    {
+        $book = Book::factory()->create(['title' => 'The Muqaddimah']);
+        Book::factory()->create(['title' => 'Unrelated Volume']);
+
+        $this->get(route('home'))->assertOk();
+        $this->get(route('catalog.index', ['q' => 'muqad']))
+            ->assertOk()
+            ->assertSee('The Muqaddimah')
+            ->assertDontSee('Unrelated Volume');
+        $this->get(route('catalog.show', $book))->assertOk();
+    }
+
+    #[TestDox('TC-02.1a Catalog search matches author name and publisher, and treats % and _ literally')]
+    public function test_tc_02_catalog_search_fields(): void
+    {
+        $byAuthor = Book::factory()->for(Author::factory()->state(['name' => 'Naguib Mahfouz']))->create(['title' => 'Palace Walk', 'publisher' => 'AUC Press']);
+        $byPublisher = Book::factory()->create(['title' => 'Season of Migration', 'publisher' => 'Heinemann']);
+        $percent = Book::factory()->create(['title' => '100% Arabic']);
+
+        $titles = fn (string $q) => $this->get(route('catalog.index', ['q' => $q]))->assertOk()->viewData('books')->pluck('title')->all();
+
+        $this->assertSame([$byAuthor->title], $titles('mahfouz'));
+        $this->assertSame([$byPublisher->title], $titles('heinemann'));
+        $this->assertSame([$percent->title], $titles('100%'));
+        $this->assertSame([], $titles('_alace'), '_ must not act as a single-character wildcard.');
+    }
+
+    #[TestDox('TC-02.1b Catalog sort is stable across pages and puts unknown publication years last')]
+    public function test_tc_02_catalog_sort_is_stable_and_nulls_last(): void
+    {
+        $same = Book::factory()->count(15)->create(['title' => 'Same Title']);
+
+        $page = fn (int $n) => $this->get(route('catalog.index', ['sort' => 'title', 'page' => $n]))->viewData('books')->pluck('id');
+        $first = $page(1);
+        $second = $page(2);
+
+        $this->assertCount(0, $first->intersect($second), 'No book may appear on two pages.');
+        $this->assertEqualsCanonicalizing($same->pluck('id')->all(), $first->merge($second)->all(), 'No book may be skipped.');
+
+        Book::query()->delete();
+        Book::factory()->create(['title' => 'Unknown Year', 'publication_year' => null]);
+        Book::factory()->create(['title' => 'Older', 'publication_year' => 1990]);
+        Book::factory()->create(['title' => 'Newer', 'publication_year' => 2010]);
+
+        $this->get(route('catalog.index', ['sort' => 'year']))->assertSeeInOrder(['Newer', 'Older', 'Unknown Year']);
+    }
 
     #[TestDox('TC-02.1c PostgreSQL serves substring search from trigram indexes (no dead full-text index)')]
     public function test_tc_02_pgsql_search_uses_trigram_indexes(): void
@@ -91,14 +144,15 @@ class Tc02RoleAccessControlTest extends TestCase
         $this->assertRoutes($admin, self::MEMBER_ROUTES, 403);
     }
 
-    #[TestDox('TC-02.6 Visitors are denied all portals and admin mutations')]
+    #[TestDox('TC-02.6 Visitors are denied all portals and staff mutations')]
     public function test_tc_02_visitor_is_denied(): void
     {
         $visitor = User::factory()->create();
+        $book = Book::factory()->create();
 
         $this->assertRoutes($visitor, [...self::MEMBER_ROUTES, ...self::LIBRARIAN_ROUTES, ...self::ADMIN_ROUTES], 403);
         $this->actingAs($visitor)
-            ->post(route('admin.users.store'), ['name' => 'x'])
+            ->post(route('librarian.checkout'), ['member' => 'x', 'isbn' => $book->isbn])
             ->assertForbidden();
     }
 
@@ -168,16 +222,16 @@ class Tc02RoleAccessControlTest extends TestCase
     #[TestDox('TC-02.12 Language switcher stores the locale in the session and renders Arabic RTL')]
     public function test_tc_02_locale_switch(): void
     {
-        $this->get(route('home'))->assertSee('dir="ltr"', false)->assertSee('Welcome to AL-MAKTABA');
+        $this->get(route('home'))->assertSee('dir="ltr"', false)->assertSee('Browse by category');
 
-        $this->from(route('login'))->get(route('locale.switch', 'ar'))
-            ->assertRedirect(route('login'))
+        $this->from(route('catalog.index'))->get(route('locale.switch', 'ar'))
+            ->assertRedirect(route('catalog.index'))
             ->assertSessionHas('locale', 'ar');
 
         $this->get(route('home'))
             ->assertSee('dir="rtl"', false)
             ->assertSee('bootstrap.rtl.min.css', false)
-            ->assertSee('مرحبًا بك في المكتبة');
+            ->assertSee('تصفح حسب التصنيف');
 
         $this->post(route('login.attempt'), ['email' => 'nobody@example.com', 'password' => 'x'])
             ->assertSessionHasErrors(['email' => __('auth.failed', [], 'ar')]);
@@ -195,7 +249,7 @@ class Tc02RoleAccessControlTest extends TestCase
             array_push($keys, ...array_map('stripslashes', $matches[1]));
         }
 
-        foreach ([RoleType::class] as $enum) {
+        foreach ([RoleType::class, BorrowStatus::class] as $enum) {
             foreach ($enum::cases() as $case) {
                 $keys[] = ucfirst($case->value);
             }

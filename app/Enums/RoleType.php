@@ -25,7 +25,7 @@ enum RoleType: string
             self::Admin => 'admin.dashboard',
             self::Librarian => 'librarian.dashboard',
             self::Member => 'member.dashboard',
-            self::Visitor => 'home', // Default landing page
+            self::Visitor => 'catalog.index',
         };
     }
 

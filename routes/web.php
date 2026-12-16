@@ -3,12 +3,16 @@
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Librarian\InventoryController;
+use App\Http\Controllers\Librarian\TransactionController;
+use App\Http\Controllers\Public\CatalogController;
 use App\Http\Controllers\Public\LocaleController;
 use App\Http\Controllers\Public\MemberPortalController;
 use Illuminate\Support\Facades\Route;
 
-// Public pages
-Route::view('/', 'public.home')->name('home');
+// Public catalogue
+Route::get('/', [CatalogController::class, 'home'])->name('home');
+Route::get('/catalog', [CatalogController::class, 'index'])->name('catalog.index');
+Route::get('/catalog/{book}', [CatalogController::class, 'show'])->whereUuid('book')->name('catalog.show');
 Route::get('/locale/{locale}', LocaleController::class)->whereAlpha('locale')->name('locale.switch');
 
 // Authentication
@@ -31,12 +35,14 @@ Route::middleware(['auth', 'role:member'])->prefix('member')->name('member.')->g
     Route::get('/', [MemberPortalController::class, 'dashboard'])->name('dashboard');
     Route::get('/profile', [MemberPortalController::class, 'profile'])->name('profile');
     Route::put('/profile', [MemberPortalController::class, 'updateProfile'])->name('profile.update');
+    Route::get('/loans', [MemberPortalController::class, 'loans'])->name('loans');
 });
 
 // Librarian portal (librarians and administrators)
 Route::middleware(['auth', 'role:librarian,admin'])->prefix('librarian')->name('librarian.')->group(function (): void {
-    // Placeholder librarian desk
-    Route::view('/', 'librarian.desk')->name('dashboard');
+    Route::get('/', [TransactionController::class, 'desk'])->name('dashboard');
+    Route::get('/history', [TransactionController::class, 'history'])->name('history');
+    Route::post('/checkout', [TransactionController::class, 'checkout'])->name('checkout');
 
     Route::prefix('inventory')->name('inventory.')->controller(InventoryController::class)->group(function (): void {
         Route::get('/books', 'books')->name('books');

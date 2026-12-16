@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Enums\BorrowStatus;
 use App\Enums\RoleType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -53,6 +55,16 @@ class User extends Authenticatable
         'is_active' => true,
     ];
 
+    public function borrowRecords(): HasMany
+    {
+        return $this->hasMany(BorrowRecord::class);
+    }
+
+    public function activeLoans(): HasMany
+    {
+        return $this->borrowRecords()->whereIn('status', BorrowStatus::active());
+    }
+
     public function scopeRole(Builder $query, RoleType ...$roles): Builder
     {
         return $query->whereIn('role_type', array_map(fn (RoleType $r) => $r->value, $roles));
@@ -93,7 +105,11 @@ class User extends Authenticatable
     // Borrowed something, or handled a loan/fine as staff. Such accounts are deactivated, never deleted.
     public function hasCirculationHistory(): bool
     {
-        return false; // TODO: wire borrowing records
+        return $this->borrowRecords()->exists()
+            || BorrowRecord::query()
+                ->where('issued_by', $this->id)
+                ->orWhere('received_by', $this->id)
+                ->exists();
     }
 
     public function outstandingFineTotal(): float

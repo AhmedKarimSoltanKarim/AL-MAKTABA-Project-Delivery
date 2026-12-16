@@ -69,7 +69,10 @@ class InventoryController extends Controller
 
     public function destroyBook(Book $book): RedirectResponse
     {
-        // TODO: guard deletion once borrowing records exist.
+        if ($book->borrowRecords()->exists()) {
+            return back()->with('error', __('Books with circulation history cannot be deleted.'));
+        }
+
         $book->delete();
 
         return back()->with('success', __('Book deleted.'));

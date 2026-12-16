@@ -27,7 +27,7 @@
                 <tbody>
                     @foreach ($authors as $author)
                         <tr>
-                            <td>{{ $author->name }}</td>
+                            <td><a href="{{ route('catalog.index', ['author' => $author->id]) }}">{{ $author->name }}</a></td>
                             <td>{{ $author->nationality ?? '—' }}</td>
                             <td class="text-end">{{ $author->books_count }}</td>
                             <td class="text-end text-nowrap">
