@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\RoleType;
+use App\Http\Requests\BookRequest;
 use App\Models\Author;
 use App\Models\Book;
 use App\Models\Category;
@@ -23,6 +24,33 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
 {
     use InteractsWithCirculation;
     use RefreshDatabase;
+
+    #[TestDox('TC-07.4 Circulation history is protected: borrowers and books with loans cannot be deleted')]
+    public function test_tc_07_history_blocks_hard_delete(): void
+    {
+        $member = $this->member();
+        $book = Book::factory()->create();
+        $this->issue($member, $book);
+
+        foreach ([$member, $book] as $model) {
+            try {
+                DB::transaction(fn () => $model->delete());
+                $this->fail(class_basename($model) . ' with circulation history must not be deletable.');
+            } catch (QueryException) {
+                $this->assertModelExists($model);
+            }
+        }
+    }
+
+    #[TestDox('TC-07.5 Staff referenced by audit columns cannot be hard-deleted')]
+    public function test_tc_07_audit_staff_blocks_hard_delete(): void
+    {
+        $librarian = $this->librarian();
+        $this->issue($this->member(), Book::factory()->create(), $librarian);
+
+        $this->expectException(QueryException::class);
+        $librarian->delete();
+    }
 
     #[TestDox('TC-07.6 Catalog parents are protected: categories and authors with books cannot be deleted')]
     public function test_tc_07_catalog_parents_are_restricted(): void
@@ -92,8 +120,9 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
     public function test_tc_07_total_copies_update_respects_loans(): void
     {
         $librarian = $this->librarian();
-        // TODO: wire borrowing records: two of three copies are marked on loan directly.
-        $book = Book::factory()->copies(3, 1)->create();
+        $book = Book::factory()->copies(3)->create();
+        $this->issue($this->member(), $book, $librarian);
+        $this->issue($this->member(), $book, $librarian);
 
         $payload = $book->only(['title', 'isbn', 'category_id', 'author_id', 'language']);
 
@@ -108,6 +137,33 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
         $book->refresh();
         $this->assertSame(5, $book->total_copies);
         $this->assertSame(3, $book->available_copies);
+    }
+
+    #[TestDox('TC-07.9a A checkout committed between validation and the row lock still blocks dropping total copies below loans')]
+    public function test_tc_07_total_copies_recheck_under_lock_catches_concurrent_checkout(): void
+    {
+        $librarian = $this->librarian();
+        $book = Book::factory()->copies(3)->create();
+        $this->issue($this->member(), $book, $librarian); // 1 on loan, 2 available
+
+        // Runs after BookRequest has validated against the unlocked route model
+        // (1 on loan, so total_copies=1 passes) and before the controller takes
+        // its lock: simulates a second librarian's checkout landing in that gap.
+        $this->app->afterResolving(BookRequest::class, function () use ($book, $librarian): void {
+            $this->issue($this->member(), $book->fresh(), $librarian);
+        });
+
+        $payload = $book->only(['title', 'isbn', 'category_id', 'author_id', 'language']);
+
+        $this->actingAs($librarian)
+            ->put(route('librarian.inventory.books.update', $book), [...$payload, 'total_copies' => 1])
+            ->assertSessionHasErrors('total_copies')
+            ->assertSessionMissing('success');
+
+        $book->refresh();
+        $this->assertSame(2, $book->borrowRecords()->count(), 'The concurrent checkout should have committed.');
+        $this->assertSame(3, $book->total_copies);
+        $this->assertSame(1, $book->available_copies);
     }
 
     #[TestDox('TC-07.9b Book update confirmation shows the new title')]
@@ -136,25 +192,47 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
         ])->assertSessionHas('success');
         $this->assertSame(RoleType::Librarian, $member->fresh()->role_type);
 
+        $staff = $member->fresh();
+        $this->issue($this->member(), Book::factory()->create(), $staff);
+
+        $this->actingAs($admin)->delete(route('admin.users.destroy', $staff))->assertSessionHas('success');
+        $this->assertModelExists($staff);
+        $this->assertFalse($staff->fresh()->is_active);
+
         $fresh = User::factory()->create();
         $this->actingAs($admin)->delete(route('admin.users.destroy', $fresh))->assertSessionHas('success');
         $this->assertModelMissing($fresh);
     }
 
-    #[TestDox('TC-07.10b Dashboard reports catalogue analytics; circulation metrics default to zero until Parts 4-6')]
-    public function test_tc_07_dashboard_catalogue_analytics(): void
+    #[TestDox('TC-07.10a A checkout landing between the history check and the delete forces deactivation, not a server error')]
+    public function test_tc_07_concurrent_checkout_during_user_delete_forces_deactivation(): void
     {
-        Book::factory()->copies(2)->create();
-        Book::factory()->copies(3)->create();
+        $admin = User::factory()->admin()->create();
+        $librarian = $this->librarian();
+        $member = $this->member(); // no circulation history: eligible for hard delete
+        $book = Book::factory()->create();
 
-        $this->actingAs(User::factory()->admin()->create())
-            ->get(route('admin.dashboard'))
-            ->assertOk()
-            ->assertViewHas('roleCounts', fn ($counts) => (int) $counts['admin'] === 1)
-            ->assertViewHas('stats', fn (array $stats) => $stats['titles'] === 2 && $stats['copies'] === 5
-                && $stats['activeLoans'] === 0 && $stats['overdue'] === 0 && $stats['pendingReservations'] === 0
-                && $stats['unpaidFines'] === 0.0 && $stats['collectedFines'] === 0.0)
-            ->assertViewHas('recentLoans', fn ($loans) => $loans->isEmpty());
+        // The last history query (received_by) runs just before the DELETE. Inject a
+        // checkout for this member right after it: the window a concurrent request
+        // would need. On PostgreSQL the row lock closes that window; this proves the
+        // fallback still holds if a reference slips through.
+        $injected = false;
+        DB::listen(function ($query) use (&$injected, $member, $book, $librarian): void {
+            if (! $injected && str_contains($query->sql, 'received_by')) {
+                $injected = true;
+                $this->issue($member, $book, $librarian);
+            }
+        });
+
+        $this->actingAs($admin)
+            ->delete(route('admin.users.destroy', $member))
+            ->assertRedirect()
+            ->assertSessionHas('success', __('User has circulation history and was deactivated instead of deleted.'));
+
+        $this->assertTrue($injected, 'The concurrent checkout was not injected.');
+        $this->assertModelExists($member);
+        $this->assertFalse($member->fresh()->is_active);
+        $this->assertSame(1, $member->borrowRecords()->count(), 'The concurrent checkout must survive.');
     }
 
     #[TestDox('TC-07.11 Admins cannot demote, deactivate or delete themselves')]

@@ -11,12 +11,18 @@
 
         <div class="collapse navbar-collapse portal-nav" id="mainNav">
             <ul class="navbar-nav me-auto">
+                <li class="nav-item">
+                    <a class="nav-link @if(request()->routeIs('catalog.*')) active @endif" href="{{ route('catalog.index') }}">{{ __('Catalog') }}</a>
+                </li>
+
                 @if ($user?->isMember())
                     <li class="nav-item"><a class="nav-link @if(request()->routeIs('member.dashboard')) active @endif" href="{{ route('member.dashboard') }}">{{ __('My Library') }}</a></li>
+                    <li class="nav-item"><a class="nav-link @if(request()->routeIs('member.loans')) active @endif" href="{{ route('member.loans') }}">{{ __('Loans') }}</a></li>
                 @endif
 
                 @if ($user?->isStaff())
                     <li class="nav-item"><a class="nav-link @if(request()->routeIs('librarian.dashboard')) active @endif" href="{{ route('librarian.dashboard') }}">{{ __('Circulation Desk') }}</a></li>
+                    <li class="nav-item"><a class="nav-link @if(request()->routeIs('librarian.history')) active @endif" href="{{ route('librarian.history') }}">{{ __('History') }}</a></li>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle @if(request()->routeIs('librarian.inventory.*')) active @endif" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">{{ __('Inventory') }}</a>
                         <ul class="dropdown-menu">

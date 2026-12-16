@@ -41,7 +41,7 @@
                                     <img src="{{ $book->cover_url }}" alt="" width="36" height="54" class="rounded object-fit-cover" loading="lazy" onerror="this.remove()">
                                 @endif
                             </td>
-                            <td>{{ $book->title }}</td>
+                            <td><a href="{{ route('catalog.show', $book) }}">{{ $book->title }}</a></td>
                             <td><code>{{ $book->isbn }}</code></td>
                             <td>{{ $book->author->name }}</td>
                             <td>{{ __($book->category->name) }}</td>

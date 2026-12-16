@@ -40,6 +40,7 @@
         <div class="card border-0 shadow-sm">
             <div class="card-header d-flex justify-content-between">
                 <strong>{{ __('Recent circulation') }}</strong>
+                <a href="{{ route('librarian.history') }}" class="small">{{ __('Full history') }}</a>
             </div>
             <div class="table-responsive">
                 <table class="table table-sm mb-0">

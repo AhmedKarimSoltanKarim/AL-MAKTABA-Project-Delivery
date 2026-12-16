@@ -20,6 +20,7 @@
                         <th>{{ __('Email') }}</th>
                         <th>{{ __('Role') }}</th>
                         <th>{{ __('Membership #') }}</th>
+                        <th class="text-end">{{ __('Active loans') }}</th>
                         <th>{{ __('Status') }}</th>
                         <th>{{ __('Joined') }}</th>
                         <th class="no-sort text-end">{{ __('Actions') }}</th>
@@ -32,6 +33,7 @@
                             <td dir="ltr">{{ $user->email }}</td>
                             <td><span class="badge text-bg-{{ $user->role_type->isStaff() ? 'dark' : 'info' }}">{{ $user->role_type->label() }}</span></td>
                             <td>{{ $user->membership_number ?? '—' }}</td>
+                            <td class="text-end">{{ $user->active_loans_count }}</td>
                             <td>
                                 @if ($user->is_active)
                                     <span class="badge text-bg-success">{{ __('Active') }}</span>
