@@ -103,6 +103,37 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
         }
     }
 
+    #[TestDox('TC-07.6a A book catalogued between the check and an author or category delete is reported, not a server error')]
+    public function test_tc_07_concurrent_book_during_parent_delete_is_rejected(): void
+    {
+        $librarian = $this->librarian();
+        $cases = [
+            ['librarian.inventory.authors.destroy', Author::factory()->create(), 'author_id', __('Authors with catalogued books cannot be deleted.')],
+            ['librarian.inventory.categories.destroy', Category::factory()->create(), 'category_id', __('Categories containing books cannot be deleted.')],
+        ];
+
+        // [column, id] of the parent the next books exists() check should race with.
+        $target = null;
+        DB::listen(function ($query) use (&$target): void {
+            if ($target !== null && str_contains($query->sql, 'exists') && str_contains($query->sql, 'books')) {
+                [$column, $id] = $target;
+                $target = null;
+                Book::factory()->create([$column => $id]);
+            }
+        });
+
+        foreach ($cases as [$route, $parent, $column, $error]) {
+            $target = [$column, $parent->id];
+
+            $this->actingAs($librarian)
+                ->delete(route($route, $parent))
+                ->assertSessionHas('error', $error);
+
+            $this->assertNull($target, 'The concurrent book was not injected.');
+            $this->assertModelExists($parent);
+        }
+    }
+
     #[TestDox('TC-07.7 PostgreSQL CHECK constraint rejects available_copies outside 0..total_copies')]
     public function test_tc_07_pgsql_copies_check_constraint(): void
     {

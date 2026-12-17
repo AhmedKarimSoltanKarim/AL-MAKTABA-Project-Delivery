@@ -9,6 +9,7 @@ use App\Http\Requests\CategoryRequest;
 use App\Models\Author;
 use App\Models\Book;
 use App\Models\Category;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -70,19 +71,7 @@ class InventoryController extends Controller
 
     public function destroyBook(Book $book): RedirectResponse
     {
-        if ($book->borrowRecords()->exists()) {
-            return back()->with('error', __('Books with circulation history cannot be deleted.'));
-        }
-
-        try {
-            // A checkout can still land after the check above; the RESTRICT foreign key
-            // rejects the delete, so report it the same way instead of failing the request.
-            DB::transaction(fn () => $book->delete());
-        } catch (QueryException $e) {
-            if (! str_starts_with((string) $e->getCode(), '23')) {
-                throw $e;
-            }
-
+        if ($book->borrowRecords()->exists() || ! $this->deleteUnlessReferenced($book)) {
             return back()->with('error', __('Books with circulation history cannot be deleted.'));
         }
 
@@ -114,11 +103,9 @@ class InventoryController extends Controller
 
     public function destroyAuthor(Author $author): RedirectResponse
     {
-        if ($author->books()->exists()) {
+        if ($author->books()->exists() || ! $this->deleteUnlessReferenced($author)) {
             return back()->with('error', __('Authors with catalogued books cannot be deleted.'));
         }
-
-        $author->delete();
 
         return back()->with('success', __('Author deleted.'));
     }
@@ -148,12 +135,28 @@ class InventoryController extends Controller
 
     public function destroyCategory(Category $category): RedirectResponse
     {
-        if ($category->books()->exists()) {
+        if ($category->books()->exists() || ! $this->deleteUnlessReferenced($category)) {
             return back()->with('error', __('Categories containing books cannot be deleted.'));
         }
 
-        $category->delete();
-
         return back()->with('success', __('Category deleted.'));
+    }
+
+    // A row can still gain a reference after the exists() check above; the RESTRICT
+    // foreign key then rejects the delete, which is reported like the check itself.
+    private function deleteUnlessReferenced(Model $model): bool
+    {
+        try {
+            // Savepoint: a failed DELETE must not abort an enclosing transaction.
+            DB::transaction(fn () => $model->delete());
+        } catch (QueryException $e) {
+            if (! str_starts_with((string) $e->getCode(), '23')) {
+                throw $e;
+            }
+
+            return false;
+        }
+
+        return true;
     }
 }
