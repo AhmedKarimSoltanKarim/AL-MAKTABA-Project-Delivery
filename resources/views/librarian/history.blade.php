@@ -20,6 +20,7 @@
                         <th>{{ __('Issued by') }}</th>
                         <th>{{ __('Received by') }}</th>
                         <th>{{ __('Status') }}</th>
+                        <th class="text-end">{{ __('Fine') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -34,6 +35,7 @@
                             <td>{{ $record->issuer?->name ?? '—' }}</td>
                             <td>{{ $record->receiver?->name ?? '—' }}</td>
                             <td>@include('partials.status-badge', ['status' => $record->isOverdue() ? 'overdue' : $record->status])</td>
+                            <td class="text-end">{{ $record->fine ? number_format((float) $record->fine->amount, 2) : '—' }}</td>
                         </tr>
                     @endforeach
                 </tbody>

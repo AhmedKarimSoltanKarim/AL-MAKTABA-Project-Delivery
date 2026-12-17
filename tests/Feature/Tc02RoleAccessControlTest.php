@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Enums\BorrowStatus;
+use App\Enums\FineStatus;
 use App\Enums\RoleType;
 use App\Models\Author;
 use App\Models\Book;
+use App\Models\Fine;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +28,7 @@ class Tc02RoleAccessControlTest extends TestCase
     use InteractsWithCirculation;
     use RefreshDatabase;
 
-    private const MEMBER_ROUTES = ['member.dashboard', 'member.profile', 'member.loans'];
+    private const MEMBER_ROUTES = ['member.dashboard', 'member.profile', 'member.loans', 'member.fines'];
 
     private const LIBRARIAN_ROUTES = [
         'librarian.dashboard',
@@ -124,6 +126,25 @@ class Tc02RoleAccessControlTest extends TestCase
 
         $this->assertRoutes($member, self::MEMBER_ROUTES, 200);
         $this->assertRoutes($member, [...self::LIBRARIAN_ROUTES, ...self::ADMIN_ROUTES], 403);
+    }
+
+    #[TestDox('TC-02.3a Members cannot return their own loans or settle their own fines')]
+    public function test_tc_02_member_cannot_return_or_settle(): void
+    {
+        $member = $this->member();
+        $record = $this->issue($member, Book::factory()->create());
+        $fine = Fine::create([
+            'borrow_record_id' => $record->id,
+            'days_overdue' => 1,
+            'amount' => 0.5,
+            'status' => FineStatus::Unpaid,
+        ]);
+
+        $this->actingAs($member)->post(route('librarian.return', $record))->assertForbidden();
+        $this->actingAs($member)->patch(route('librarian.fines.settle', $fine), ['resolution' => 'waived'])->assertForbidden();
+
+        $this->assertTrue($record->fresh()->isActive());
+        $this->assertSame(FineStatus::Unpaid, $fine->fresh()->status);
     }
 
     #[TestDox('TC-02.4 role:librarian admits librarians to staff routes but not admin routes')]
@@ -252,7 +273,7 @@ class Tc02RoleAccessControlTest extends TestCase
             array_push($keys, ...array_map('stripslashes', $matches[1]));
         }
 
-        foreach ([RoleType::class, BorrowStatus::class] as $enum) {
+        foreach ([RoleType::class, BorrowStatus::class, FineStatus::class] as $enum) {
             foreach ($enum::cases() as $case) {
                 $keys[] = ucfirst($case->value);
             }

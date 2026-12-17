@@ -36,7 +36,7 @@
                         </div>
                         <div class="text-end small">
                             @if ($loan->isOverdue())
-                                <span class="badge text-bg-danger">{{ __('Overdue') }}</span>
+                                <span class="badge text-bg-danger">{{ __('Overdue :days d', ['days' => $loan->daysOverdue()]) }}</span>
                             @else
                                 <span class="badge text-bg-primary">{{ __('Due :date', ['date' => $loan->due_at->translatedFormat('d M Y')]) }}</span>
                             @endif

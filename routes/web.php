@@ -36,6 +36,7 @@ Route::middleware(['auth', 'role:member'])->prefix('member')->name('member.')->g
     Route::get('/profile', [MemberPortalController::class, 'profile'])->name('profile');
     Route::put('/profile', [MemberPortalController::class, 'updateProfile'])->name('profile.update');
     Route::get('/loans', [MemberPortalController::class, 'loans'])->name('loans');
+    Route::get('/fines', [MemberPortalController::class, 'fines'])->name('fines');
 });
 
 // Librarian portal (librarians and administrators)
@@ -43,6 +44,10 @@ Route::middleware(['auth', 'role:librarian,admin'])->prefix('librarian')->name('
     Route::get('/', [TransactionController::class, 'desk'])->name('dashboard');
     Route::get('/history', [TransactionController::class, 'history'])->name('history');
     Route::post('/checkout', [TransactionController::class, 'checkout'])->name('checkout');
+    Route::post('/loans/{borrowRecord}/return', [TransactionController::class, 'return'])
+        ->whereUuid('borrowRecord')
+        ->name('return');
+    Route::patch('/fines/{fine}', [TransactionController::class, 'settleFine'])->whereUuid('fine')->name('fines.settle');
 
     Route::prefix('inventory')->name('inventory.')->controller(InventoryController::class)->group(function (): void {
         Route::get('/books', 'books')->name('books');

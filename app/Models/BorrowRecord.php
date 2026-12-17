@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Enums\BorrowStatus;
+use App\Services\FineCalculatorService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 class BorrowRecord extends Model
@@ -59,6 +61,11 @@ class BorrowRecord extends Model
         return $this->belongsTo(User::class, 'received_by');
     }
 
+    public function fine(): HasOne
+    {
+        return $this->hasOne(Fine::class);
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->whereIn('status', BorrowStatus::active());
@@ -72,5 +79,15 @@ class BorrowRecord extends Model
     public function isOverdue(?Carbon $at = null): bool
     {
         return $this->isActive() && $this->due_at->lt($at ?? now());
+    }
+
+    public function daysOverdue(?Carbon $at = null): int
+    {
+        return app(FineCalculatorService::class)->daysOverdue($this, $at);
+    }
+
+    public function accruedFine(?Carbon $at = null): float
+    {
+        return app(FineCalculatorService::class)->amountFor($this, $at);
     }
 }

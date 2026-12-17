@@ -89,4 +89,16 @@ class Tc03OutOfStockPreventionTest extends TestCase
 
         $this->assertDatabaseCount('borrow_records', 0);
     }
+
+    #[TestDox('TC-03.6 Return never pushes available copies above total copies')]
+    public function test_tc_03_return_does_not_exceed_total(): void
+    {
+        $book = Book::factory()->copies(1)->create();
+        $record = $this->issue($this->member(), $book);
+
+        Book::whereKey($book->id)->update(['available_copies' => 1]);
+        $this->circulation()->returnBook($record, $this->librarian());
+
+        $this->assertSame(1, $book->fresh()->available_copies);
+    }
 }
