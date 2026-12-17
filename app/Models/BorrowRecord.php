@@ -73,5 +73,4 @@ class BorrowRecord extends Model
     {
         return $this->isActive() && $this->due_at->lt($at ?? now());
     }
-
 }

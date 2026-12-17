@@ -42,6 +42,29 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
         }
     }
 
+    #[TestDox('TC-07.4a A checkout landing between the history check and a book delete is reported, not a server error')]
+    public function test_tc_07_concurrent_checkout_during_book_delete_is_rejected(): void
+    {
+        $librarian = $this->librarian();
+        $book = Book::factory()->create();
+
+        $injected = false;
+        DB::listen(function ($query) use (&$injected, $book, $librarian): void {
+            if (! $injected && str_contains($query->sql, 'exists') && str_contains($query->sql, 'borrow_records')) {
+                $injected = true;
+                $this->issue($this->member(), $book, $librarian);
+            }
+        });
+
+        $this->actingAs($librarian)
+            ->delete(route('librarian.inventory.books.destroy', $book))
+            ->assertSessionHas('error', __('Books with circulation history cannot be deleted.'));
+
+        $this->assertTrue($injected, 'The concurrent checkout was not injected.');
+        $this->assertModelExists($book);
+        $this->assertSame(1, $book->borrowRecords()->count());
+    }
+
     #[TestDox('TC-07.5 Staff referenced by audit columns cannot be hard-deleted')]
     public function test_tc_07_audit_staff_blocks_hard_delete(): void
     {
@@ -233,6 +256,27 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
         $this->assertModelExists($member);
         $this->assertFalse($member->fresh()->is_active);
         $this->assertSame(1, $member->borrowRecords()->count(), 'The concurrent checkout must survive.');
+    }
+
+    #[TestDox('TC-07.10b Dashboard reports catalogue and circulation analytics')]
+    public function test_tc_07_dashboard_analytics(): void
+    {
+        $first = Book::factory()->copies(2)->create();
+        $second = Book::factory()->copies(3)->create();
+
+        $this->travel(-(config('library.loan_period_days') + 1))->days();
+        $this->issue($this->member(), $first);
+        $this->travelBack();
+        $this->issue($this->member(), $second);
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('roleCounts', fn ($counts) => (int) $counts['admin'] === 1)
+            ->assertViewHas('stats', fn (array $stats) => $stats['titles'] === 2 && $stats['copies'] === 5
+                && $stats['activeLoans'] === 2 && $stats['overdue'] === 1 && $stats['pendingReservations'] === 0
+                && $stats['unpaidFines'] === 0.0 && $stats['collectedFines'] === 0.0)
+            ->assertViewHas('recentLoans', fn ($loans) => $loans->count() === 2);
     }
 
     #[TestDox('TC-07.11 Admins cannot demote, deactivate or delete themselves')]
