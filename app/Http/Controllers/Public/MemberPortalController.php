@@ -63,5 +63,4 @@ class MemberPortalController extends Controller
                 ->get(),
         ]);
     }
-
 }

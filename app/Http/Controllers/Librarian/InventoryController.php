@@ -9,6 +9,7 @@ use App\Http\Requests\CategoryRequest;
 use App\Models\Author;
 use App\Models\Book;
 use App\Models\Category;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -73,7 +74,17 @@ class InventoryController extends Controller
             return back()->with('error', __('Books with circulation history cannot be deleted.'));
         }
 
-        $book->delete();
+        try {
+            // A checkout can still land after the check above; the RESTRICT foreign key
+            // rejects the delete, so report it the same way instead of failing the request.
+            DB::transaction(fn () => $book->delete());
+        } catch (QueryException $e) {
+            if (! str_starts_with((string) $e->getCode(), '23')) {
+                throw $e;
+            }
+
+            return back()->with('error', __('Books with circulation history cannot be deleted.'));
+        }
 
         return back()->with('success', __('Book deleted.'));
     }

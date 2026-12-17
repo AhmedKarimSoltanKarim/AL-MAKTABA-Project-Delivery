@@ -88,24 +88,12 @@
         </form>
     </div>
 </div>
-
 @endsection
 
 @push('scripts')
 <script>
-    (function () {
-        document.getElementById('checkoutModal').addEventListener('show.bs.modal', function (event) {
-            const trigger = event.relatedTarget;
-            if (trigger && trigger.dataset.isbn) {
-                this.querySelector('[name="member"]').value = trigger.dataset.member;
-                this.querySelector('[name="isbn"]').value = trigger.dataset.isbn;
-            }
-        });
-
-
-        @if (old('member') || old('isbn'))
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('checkoutModal')).show();
-        @endif
-    })();
+    @if (old('member') || old('isbn'))
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('checkoutModal')).show();
+    @endif
 </script>
 @endpush

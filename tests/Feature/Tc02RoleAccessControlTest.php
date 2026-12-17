@@ -7,11 +7,11 @@ use App\Enums\RoleType;
 use App\Models\Author;
 use App\Models\Book;
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Lang;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestDox;
 use Tests\Concerns\InteractsWithCirculation;
@@ -152,6 +152,9 @@ class Tc02RoleAccessControlTest extends TestCase
 
         $this->assertRoutes($visitor, [...self::MEMBER_ROUTES, ...self::LIBRARIAN_ROUTES, ...self::ADMIN_ROUTES], 403);
         $this->actingAs($visitor)
+            ->post(route('admin.users.store'), ['name' => 'x'])
+            ->assertForbidden();
+        $this->actingAs($visitor)
             ->post(route('librarian.checkout'), ['member' => 'x', 'isbn' => $book->isbn])
             ->assertForbidden();
     }
@@ -263,7 +266,7 @@ class Tc02RoleAccessControlTest extends TestCase
     }
 
     /**
-     * @param array<int, string> $routes
+     * @param  array<int, string>  $routes
      */
     private function assertRoutes(User $user, array $routes, int $status): void
     {

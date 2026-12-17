@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\BorrowStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -52,11 +51,6 @@ class Book extends Model
     public function borrowRecords(): HasMany
     {
         return $this->hasMany(BorrowRecord::class);
-    }
-
-    public function activeLoanCount(): int
-    {
-        return $this->borrowRecords()->whereIn('status', BorrowStatus::active())->count();
     }
 
     public function isAvailable(): bool

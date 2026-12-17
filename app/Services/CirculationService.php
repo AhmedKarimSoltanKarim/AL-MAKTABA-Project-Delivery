@@ -74,7 +74,7 @@ class CirculationService
             ->exists();
     }
 
-    private function assertEligibleBorrower(User $member, bool $checkLoanLimit = true): void
+    private function assertEligibleBorrower(User $member): void
     {
         if ($member->role_type !== RoleType::Member) {
             throw new CirculationException(__('Only registered members may borrow or reserve books.'));
@@ -84,7 +84,7 @@ class CirculationService
             throw new CirculationException(__('This membership is suspended.'));
         }
 
-        if ($checkLoanLimit && $member->activeLoans()->count() >= config('library.max_active_loans')) {
+        if ($member->activeLoans()->count() >= config('library.max_active_loans')) {
             throw new CirculationException(__('Member has reached the maximum number of active loans.'));
         }
 
