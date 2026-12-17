@@ -7,7 +7,7 @@
         </h3>
         <p class="small text-body-secondary mb-2">{{ $book->author->name }}</p>
         <div class="mt-auto small">
-            @if ($book->available_copies > 0)
+            @if ($book->isAvailable())
                 <span class="text-success"><i class="bi bi-check-circle"></i> {{ __(':available of :total available', ['available' => $book->available_copies, 'total' => $book->total_copies]) }}</span>
             @else
                 <span class="text-danger"><i class="bi bi-x-circle"></i> {{ __('All copies on loan') }}</span>

@@ -38,7 +38,7 @@
                             <td data-order="{{ $fine->created_at->timestamp }}">{{ $fine->created_at->translatedFormat('d M Y') }}</td>
                             <td class="text-end">{{ number_format((float) $fine->amount, 2) }}</td>
                             <td>@include('partials.status-badge', ['status' => $fine->status])</td>
-                            <td>{{ $fine->paid_at?->translatedFormat('d M Y') ?? '—' }}</td>
+                            <td data-order="{{ $fine->paid_at?->timestamp ?? 0 }}">{{ $fine->paid_at?->translatedFormat('d M Y') ?? '—' }}</td>
                         </tr>
                     @endforeach
                 </tbody>

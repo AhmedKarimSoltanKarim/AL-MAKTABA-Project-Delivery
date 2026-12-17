@@ -31,7 +31,7 @@
                     <dt class="col-sm-3">{{ __('Shelf') }}</dt><dd class="col-sm-9">{{ $book->shelf_location ?? '—' }}</dd>
                     <dt class="col-sm-3">{{ __('Availability') }}</dt>
                     <dd class="col-sm-9">
-                        @if ($book->available_copies > 0)
+                        @if ($book->isAvailable())
                             <span class="text-success fw-semibold">{{ __(':available of :total on shelf', ['available' => $book->available_copies, 'total' => $book->total_copies]) }}</span>
                         @else
                             <span class="text-danger fw-semibold">{{ __('All :total copies on loan', ['total' => $book->total_copies]) }}</span>
