@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FineStatus;
 use App\Enums\RoleType;
 use App\Http\Requests\BookRequest;
 use App\Models\Author;
 use App\Models\Book;
 use App\Models\Category;
+use App\Models\Fine;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,6 +26,17 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
 {
     use InteractsWithCirculation;
     use RefreshDatabase;
+
+    #[TestDox('TC-07.1 fines.borrow_record_id is unique: a loan can carry at most one fine')]
+    public function test_tc_07_fine_is_unique_per_borrow_record(): void
+    {
+        $record = $this->issue($this->member(), Book::factory()->create());
+        $attributes = ['borrow_record_id' => $record->id, 'days_overdue' => 1, 'amount' => 0.5, 'status' => FineStatus::Unpaid];
+        Fine::create($attributes);
+
+        $this->expectException(QueryException::class);
+        Fine::create($attributes);
+    }
 
     #[TestDox('TC-07.4 Circulation history is protected: borrowers and books with loans cannot be deleted')]
     public function test_tc_07_history_blocks_hard_delete(): void
@@ -235,13 +248,13 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
         $member = $this->member(); // no circulation history: eligible for hard delete
         $book = Book::factory()->create();
 
-        // The last history query (received_by) runs just before the DELETE. Inject a
+        // The last history query (settled_by) runs just before the DELETE. Inject a
         // checkout for this member right after it: the window a concurrent request
         // would need. On PostgreSQL the row lock closes that window; this proves the
         // fallback still holds if a reference slips through.
         $injected = false;
         DB::listen(function ($query) use (&$injected, $member, $book, $librarian): void {
-            if (! $injected && str_contains($query->sql, 'received_by')) {
+            if (! $injected && str_contains($query->sql, 'settled_by')) {
                 $injected = true;
                 $this->issue($member, $book, $librarian);
             }
@@ -277,6 +290,25 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
                 && $stats['activeLoans'] === 2 && $stats['overdue'] === 1 && $stats['pendingReservations'] === 0
                 && $stats['unpaidFines'] === 0.0 && $stats['collectedFines'] === 0.0)
             ->assertViewHas('recentLoans', fn ($loans) => $loans->count() === 2);
+    }
+
+    #[TestDox('TC-07.10c Collected-fines metric sums only paid fines')]
+    public function test_tc_07_dashboard_collected_fines_counts_paid_only(): void
+    {
+        $book = Book::factory()->copies(5)->create();
+        foreach ([[FineStatus::Paid, 1.50], [FineStatus::Paid, 2.00], [FineStatus::Waived, 4.00], [FineStatus::Unpaid, 0.50]] as [$status, $amount]) {
+            Fine::create([
+                'borrow_record_id' => $this->issue($this->member(), $book)->id,
+                'days_overdue' => 1,
+                'amount' => $amount,
+                'status' => $status,
+            ]);
+        }
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('stats', fn (array $stats) => $stats['collectedFines'] === 3.5 && $stats['unpaidFines'] === 0.5);
     }
 
     #[TestDox('TC-07.11 Admins cannot demote, deactivate or delete themselves')]

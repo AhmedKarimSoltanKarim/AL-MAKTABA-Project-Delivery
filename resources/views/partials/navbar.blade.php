@@ -18,6 +18,7 @@
                 @if ($user?->isMember())
                     <li class="nav-item"><a class="nav-link @if(request()->routeIs('member.dashboard')) active @endif" href="{{ route('member.dashboard') }}">{{ __('My Library') }}</a></li>
                     <li class="nav-item"><a class="nav-link @if(request()->routeIs('member.loans')) active @endif" href="{{ route('member.loans') }}">{{ __('Loans') }}</a></li>
+                    <li class="nav-item"><a class="nav-link @if(request()->routeIs('member.fines')) active @endif" href="{{ route('member.fines') }}">{{ __('Fines') }}</a></li>
                 @endif
 
                 @if ($user?->isStaff())

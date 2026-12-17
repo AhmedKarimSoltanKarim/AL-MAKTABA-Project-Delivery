@@ -11,14 +11,18 @@
 </div>
 
 <div class="row g-3 mb-4">
-    <div class="col-md-4">@include('partials.stat-card', ['icon' => 'bi-journal-arrow-up', 'label' => __('On loan'), 'value' => $stats['active']])</div>
-    <div class="col-md-4">@include('partials.stat-card', ['icon' => 'bi-exclamation-octagon', 'label' => __('Overdue'), 'value' => $stats['overdue'], 'variant' => 'danger'])</div>
-    <div class="col-md-4">@include('partials.stat-card', ['icon' => 'bi-journal-arrow-down', 'label' => __('Returned today'), 'value' => $stats['returnedToday'], 'variant' => 'success'])</div>
+    <div class="col-md-3">@include('partials.stat-card', ['icon' => 'bi-journal-arrow-up', 'label' => __('On loan'), 'value' => $stats['active']])</div>
+    <div class="col-md-3">@include('partials.stat-card', ['icon' => 'bi-exclamation-octagon', 'label' => __('Overdue'), 'value' => $stats['overdue'], 'variant' => 'danger'])</div>
+    <div class="col-md-3">@include('partials.stat-card', ['icon' => 'bi-journal-arrow-down', 'label' => __('Returned today'), 'value' => $stats['returnedToday'], 'variant' => 'success'])</div>
+    <div class="col-md-3">@include('partials.stat-card', ['icon' => 'bi-cash-stack', 'label' => __('Unpaid fines'), 'value' => number_format($stats['unpaidTotal'], 2), 'variant' => 'warning'])</div>
 </div>
 
 <ul class="nav nav-tabs" role="tablist">
     <li class="nav-item" role="presentation">
         <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-loans" type="button" role="tab">{{ __('Active loans') }} <span class="badge text-bg-secondary">{{ $activeLoans->count() }}</span></button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-fines" type="button" role="tab">{{ __('Unpaid fines') }} <span class="badge text-bg-secondary">{{ $unpaidFines->count() }}</span></button>
     </li>
 </ul>
 
@@ -34,6 +38,7 @@
                         <th>{{ __('Borrowed') }}</th>
                         <th>{{ __('Due') }}</th>
                         <th>{{ __('Status') }}</th>
+                        <th class="no-sort text-end">{{ __('Action') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -46,10 +51,64 @@
                             <td data-order="{{ $loan->due_at->timestamp }}">{{ $loan->due_at->translatedFormat('d M Y') }}</td>
                             <td>
                                 @if ($loan->isOverdue())
-                                    @include('partials.status-badge', ['status' => 'overdue'])
+                                    <span class="badge text-bg-danger">{{ __('Overdue :days d', ['days' => $loan->daysOverdue()]) }}</span>
                                 @else
                                     @include('partials.status-badge', ['status' => $loan->status])
                                 @endif
+                            </td>
+                            <td class="text-end">
+                                <button type="button" class="btn btn-success btn-sm"
+                                        data-bs-toggle="modal" data-bs-target="#returnModal"
+                                        data-action="{{ route('librarian.return', $loan) }}"
+                                        data-title="{{ $loan->book->title }}"
+                                        data-member="{{ $loan->user->name }}"
+                                        data-due="{{ $loan->due_at->translatedFormat('d M Y') }}"
+                                        data-overdue="{{ $loan->daysOverdue() }}"
+                                        data-fine="{{ number_format($loan->accruedFine(), 2, '.', '') }}">
+                                    <i class="bi bi-box-arrow-in-down-left me-1"></i>{{ __('Return') }}
+                                </button>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="tab-pane fade card-body" id="tab-fines" role="tabpanel">
+        <div class="table-responsive">
+            <table class="table table-hover datatable w-100" data-empty="{{ __('No unpaid fines.') }}">
+                <thead>
+                    <tr>
+                        <th>{{ __('Member') }}</th>
+                        <th>{{ __('Title') }}</th>
+                        <th>{{ __('Days overdue') }}</th>
+                        <th class="text-end">{{ __('Amount') }}</th>
+                        <th>{{ __('Issued') }}</th>
+                        <th class="no-sort text-end">{{ __('Action') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($unpaidFines as $fine)
+                        <tr>
+                            <td>{{ $fine->borrowRecord->user->name }}</td>
+                            <td>{{ $fine->borrowRecord->book->title }}</td>
+                            <td>{{ $fine->days_overdue }}</td>
+                            <td class="text-end">{{ number_format((float) $fine->amount, 2) }}</td>
+                            <td data-order="{{ $fine->created_at->timestamp }}">{{ $fine->created_at->translatedFormat('d M Y') }}</td>
+                            <td class="text-end text-nowrap">
+                                <form method="POST" action="{{ route('librarian.fines.settle', $fine) }}" class="d-inline" data-confirm="{{ __('Record payment of :amount?', ['amount' => number_format((float) $fine->amount, 2)]) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="resolution" value="paid">
+                                    <button type="submit" class="btn btn-outline-success btn-sm">{{ __('Paid') }}</button>
+                                </form>
+                                <form method="POST" action="{{ route('librarian.fines.settle', $fine) }}" class="d-inline" data-confirm="{{ __('Waive this fine?') }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="resolution" value="waived">
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm">{{ __('Waive') }}</button>
+                                </form>
                             </td>
                         </tr>
                     @endforeach
@@ -88,12 +147,53 @@
         </form>
     </div>
 </div>
+
+<div class="modal fade" id="returnModal" tabindex="-1" aria-labelledby="returnModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" action="#" class="modal-content">
+            @csrf
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="returnModalLabel"><i class="bi bi-box-arrow-in-down-left me-2"></i>{{ __('Confirm return') }}</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
+            </div>
+            <div class="modal-body">
+                <dl class="row mb-0">
+                    <dt class="col-4">{{ __('Title') }}</dt><dd class="col-8" data-field="title"></dd>
+                    <dt class="col-4">{{ __('Member') }}</dt><dd class="col-8" data-field="member"></dd>
+                    <dt class="col-4">{{ __('Due') }}</dt><dd class="col-8" data-field="due"></dd>
+                </dl>
+                <div class="alert alert-warning mt-3 mb-0 d-none" data-field="fine-warning"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
+                <button type="submit" class="btn btn-success">{{ __('Confirm return') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
 <script>
-    @if (old('member') || old('isbn'))
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('checkoutModal')).show();
-    @endif
+    (function () {
+        const fineWarning = @json(__('Overdue by :days day(s). A fine of :amount will be issued.'));
+
+        document.getElementById('returnModal').addEventListener('show.bs.modal', function (event) {
+            const d = event.relatedTarget.dataset;
+            this.querySelector('form').action = d.action;
+            this.querySelector('[data-field="title"]').textContent = d.title;
+            this.querySelector('[data-field="member"]').textContent = d.member;
+            this.querySelector('[data-field="due"]').textContent = d.due;
+
+            const warning = this.querySelector('[data-field="fine-warning"]');
+            const days = Number(d.overdue);
+            warning.classList.toggle('d-none', days <= 0);
+            warning.textContent = days > 0 ? fineWarning.replace(':days', days).replace(':amount', d.fine) : '';
+        });
+
+        @if (old('member') || old('isbn'))
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('checkoutModal')).show();
+        @endif
+    })();
 </script>
 @endpush

@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Enums\BorrowStatus;
+use App\Enums\FineStatus;
 use App\Enums\RoleType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -60,6 +62,11 @@ class User extends Authenticatable
         return $this->hasMany(BorrowRecord::class);
     }
 
+    public function fines(): HasManyThrough
+    {
+        return $this->hasManyThrough(Fine::class, BorrowRecord::class);
+    }
+
     public function activeLoans(): HasMany
     {
         return $this->borrowRecords()->whereIn('status', BorrowStatus::active());
@@ -109,12 +116,13 @@ class User extends Authenticatable
             || BorrowRecord::query()
                 ->where('issued_by', $this->id)
                 ->orWhere('received_by', $this->id)
-                ->exists();
+                ->exists()
+            || Fine::query()->where('settled_by', $this->id)->exists();
     }
 
     public function outstandingFineTotal(): float
     {
-        return 0.0; // TODO: wire fines
+        return (float) $this->fines()->where('fines.status', FineStatus::Unpaid->value)->sum('fines.amount');
     }
 
     public static function generateMembershipNumber(): string

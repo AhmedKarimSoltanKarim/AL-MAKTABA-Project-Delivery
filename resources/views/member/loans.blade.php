@@ -17,6 +17,7 @@
                         <th>{{ __('Due') }}</th>
                         <th>{{ __('Returned') }}</th>
                         <th>{{ __('Status') }}</th>
+                        <th class="text-end">{{ __('Fine') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -28,6 +29,14 @@
                             <td data-order="{{ $loan->due_at->timestamp }}">{{ $loan->due_at->translatedFormat('d M Y') }}</td>
                             <td data-order="{{ $loan->returned_at?->timestamp ?? 0 }}">{{ $loan->returned_at?->translatedFormat('d M Y') ?? '—' }}</td>
                             <td>@include('partials.status-badge', ['status' => $loan->isOverdue() ? 'overdue' : $loan->status])</td>
+                            <td class="text-end">
+                                @if ($loan->fine)
+                                    {{ number_format((float) $loan->fine->amount, 2) }}
+                                    @include('partials.status-badge', ['status' => $loan->fine->status])
+                                @else
+                                    —
+                                @endif
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>

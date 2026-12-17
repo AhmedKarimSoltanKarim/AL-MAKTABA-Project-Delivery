@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Public;
 
+use App\Enums\FineStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ProfileRequest;
 use Illuminate\Http\RedirectResponse;
@@ -58,9 +59,23 @@ class MemberPortalController extends Controller
         return view('member.loans', [
             'loans' => $request->user()
                 ->borrowRecords()
-                ->with('book.author')
+                ->with(['book.author', 'fine'])
                 ->latest('borrowed_at')
                 ->get(),
+        ]);
+    }
+
+    public function fines(Request $request): View
+    {
+        $fines = $request->user()
+            ->fines()
+            ->with('borrowRecord.book')
+            ->latest('fines.created_at')
+            ->get();
+
+        return view('member.fines', [
+            'fines' => $fines,
+            'outstanding' => $fines->where('status', FineStatus::Unpaid)->sum('amount'),
         ]);
     }
 }
