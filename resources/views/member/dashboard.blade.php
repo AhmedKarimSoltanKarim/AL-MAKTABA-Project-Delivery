@@ -15,13 +15,14 @@
 </div>
 
 <div class="row g-3 mb-4">
-    <div class="col-md-4">@include('partials.stat-card', ['icon' => 'bi-journal-arrow-up', 'label' => __('Active loans'), 'value' => $activeLoans->count() . ' / ' . $maxLoans])</div>
-    <div class="col-md-4">@include('partials.stat-card', ['icon' => 'bi-exclamation-triangle', 'label' => __('Overdue'), 'value' => $activeLoans->filter->isOverdue()->count(), 'variant' => 'danger'])</div>
-    <div class="col-md-4">@include('partials.stat-card', ['icon' => 'bi-cash-coin', 'label' => __('Outstanding fines'), 'value' => number_format($outstandingFines, 2), 'variant' => $outstandingFines > 0 ? 'danger' : 'success'])</div>
+    <div class="col-md-3">@include('partials.stat-card', ['icon' => 'bi-journal-arrow-up', 'label' => __('Active loans'), 'value' => $activeLoans->count() . ' / ' . $maxLoans])</div>
+    <div class="col-md-3">@include('partials.stat-card', ['icon' => 'bi-exclamation-triangle', 'label' => __('Overdue'), 'value' => $activeLoans->filter->isOverdue()->count(), 'variant' => 'danger'])</div>
+    <div class="col-md-3">@include('partials.stat-card', ['icon' => 'bi-bookmark', 'label' => __('Reservations'), 'value' => $pendingReservations->count(), 'variant' => 'info'])</div>
+    <div class="col-md-3">@include('partials.stat-card', ['icon' => 'bi-cash-coin', 'label' => __('Outstanding fines'), 'value' => number_format($outstandingFines, 2), 'variant' => $outstandingFines > 0 ? 'danger' : 'success'])</div>
 </div>
 
 <div class="row g-4">
-    <div class="col-12">
+    <div class="col-lg-7">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-header d-flex justify-content-between">
                 <strong>{{ __('Currently borrowed') }}</strong>
@@ -44,6 +45,30 @@
                     </li>
                 @empty
                     <li class="list-group-item text-body-secondary">{{ __('You have no books on loan.') }}</li>
+                @endforelse
+            </ul>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header d-flex justify-content-between">
+                <strong>{{ __('Reservation queue') }}</strong>
+                <a href="{{ route('member.reservations') }}" class="small">{{ __('Manage') }}</a>
+            </div>
+            <ul class="list-group list-group-flush">
+                @forelse ($pendingReservations as $reservation)
+                    <li class="list-group-item">
+                        <a href="{{ route('catalog.show', $reservation->book) }}" class="text-decoration-none">{{ $reservation->book->title }}</a>
+                        <div class="small text-body-secondary">
+                            @if ($reservation->expires_at)
+                                <span class="text-success">{{ __('Ready for pickup until :date', ['date' => $reservation->expires_at->translatedFormat('d M Y')]) }}</span>
+                            @else
+                                {{ __('Waiting for a copy') }} &middot; {{ __('reserved :time', ['time' => $reservation->reserved_at->diffForHumans()]) }}
+                            @endif
+                        </div>
+                    </li>
+                @empty
+                    <li class="list-group-item text-body-secondary">{{ __('No active reservations.') }}</li>
                 @endforelse
             </ul>
         </div>

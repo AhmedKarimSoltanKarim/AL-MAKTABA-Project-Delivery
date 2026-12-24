@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Controller;
 use App\Enums\FineStatus;
 use App\Enums\RoleType;
-use App\Http\Controllers\Controller;
 use App\Http\Requests\UserRequest;
 use App\Models\Book;
 use App\Models\BorrowRecord;
 use App\Models\Fine;
+use App\Models\Reservation;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -34,7 +35,7 @@ class AdminController extends Controller
                 'copies' => (int) Book::sum('total_copies'),
                 'activeLoans' => BorrowRecord::active()->count(),
                 'overdue' => BorrowRecord::active()->where('due_at', '<', now())->count(),
-                'pendingReservations' => 0, // TODO: wire reservations
+                'pendingReservations' => Reservation::holding()->count(),
                 'unpaidFines' => (float) Fine::unpaid()->sum('amount'),
                 'collectedFines' => (float) Fine::where('status', FineStatus::Paid->value)->sum('amount'),
             ],

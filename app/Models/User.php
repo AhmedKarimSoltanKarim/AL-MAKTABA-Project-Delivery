@@ -62,6 +62,11 @@ class User extends Authenticatable
         return $this->hasMany(BorrowRecord::class);
     }
 
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(Reservation::class);
+    }
+
     public function fines(): HasManyThrough
     {
         return $this->hasManyThrough(Fine::class, BorrowRecord::class);

@@ -31,10 +31,13 @@
                     <dt class="col-sm-3">{{ __('Shelf') }}</dt><dd class="col-sm-9">{{ $book->shelf_location ?? '—' }}</dd>
                     <dt class="col-sm-3">{{ __('Availability') }}</dt>
                     <dd class="col-sm-9">
-                        @if ($book->isAvailable())
+                        @if ($book->available_copies > 0)
                             <span class="text-success fw-semibold">{{ __(':available of :total on shelf', ['available' => $book->available_copies, 'total' => $book->total_copies]) }}</span>
                         @else
                             <span class="text-danger fw-semibold">{{ __('All :total copies on loan', ['total' => $book->total_copies]) }}</span>
+                        @endif
+                        @if ($book->pending_reservations_count > 0)
+                            <span class="text-body-secondary">&middot; {{ __(':count in reservation queue', ['count' => $book->pending_reservations_count]) }}</span>
                         @endif
                     </dd>
                 </dl>
@@ -43,6 +46,25 @@
                     <p>{{ $book->description }}</p>
                 @endif
 
+                @auth
+                    @if (auth()->user()->isMember())
+                        @if ($userReservation)
+                            <form method="POST" action="{{ route('member.reservations.cancel', $userReservation) }}" data-confirm="{{ __('Cancel this reservation?') }}">
+                                @csrf
+                                @method('DELETE')
+                                <span class="badge text-bg-primary me-2">{{ __('Reserved :time', ['time' => $userReservation->reserved_at->diffForHumans()]) }}</span>
+                                <button type="submit" class="btn btn-outline-danger btn-sm">{{ __('Cancel reservation') }}</button>
+                            </form>
+                        @else
+                            <form method="POST" action="{{ route('member.reserve', $book) }}">
+                                @csrf
+                                <button type="submit" class="btn btn-primary"><i class="bi bi-bookmark-plus me-1"></i>{{ __('Reserve this title') }}</button>
+                            </form>
+                        @endif
+                    @endif
+                @else
+                    <a href="{{ route('login') }}" class="btn btn-outline-primary">{{ __('Sign in to reserve') }}</a>
+                @endauth
             </div>
         </div>
     </div>
