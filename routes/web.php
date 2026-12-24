@@ -37,6 +37,11 @@ Route::middleware(['auth', 'role:member'])->prefix('member')->name('member.')->g
     Route::put('/profile', [MemberPortalController::class, 'updateProfile'])->name('profile.update');
     Route::get('/loans', [MemberPortalController::class, 'loans'])->name('loans');
     Route::get('/fines', [MemberPortalController::class, 'fines'])->name('fines');
+    Route::get('/reservations', [MemberPortalController::class, 'reservations'])->name('reservations');
+    Route::post('/reservations/{book}', [MemberPortalController::class, 'reserve'])->whereUuid('book')->name('reserve');
+    Route::delete('/reservations/{reservation}', [MemberPortalController::class, 'cancelReservation'])
+        ->whereUuid('reservation')
+        ->name('reservations.cancel');
 });
 
 // Librarian portal (librarians and administrators)

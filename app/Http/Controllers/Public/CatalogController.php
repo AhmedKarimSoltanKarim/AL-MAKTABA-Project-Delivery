@@ -74,10 +74,15 @@ class CatalogController extends Controller
 
     public function show(Book $book): View
     {
-        $book->load(['author', 'category']);
+        $book->load(['author', 'category'])->loadCount('pendingReservations');
+
+        $userReservation = auth()->user()
+            ? $book->pendingReservations()->where('user_id', auth()->id())->first()
+            : null;
 
         return view('public.catalog.show', [
             'book' => $book,
+            'userReservation' => $userReservation,
             'related' => Book::where('category_id', $book->category_id)
                 ->whereKeyNot($book->id)
                 ->with('author')

@@ -4,6 +4,7 @@ namespace App\Console;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
+use Illuminate\Support\Facades\Log;
 
 class Kernel extends ConsoleKernel
 {
@@ -12,7 +13,14 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // Scheduled tasks are registered here.
+        // Requires the OS to call `php artisan schedule:run` every minute (see README).
+        $schedule->command('library:sweep')
+            ->hourly()
+            // Lock expires after 10 minutes, so a killed run cannot block the sweep for the
+            // framework default of 24 hours.
+            ->withoutOverlapping(10)
+            ->appendOutputTo(storage_path('logs/sweep.log'))
+            ->onFailure(fn () => Log::error('library:sweep failed; see storage/logs/sweep.log.'));
     }
 
     /**

@@ -24,6 +24,9 @@
     <li class="nav-item" role="presentation">
         <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-fines" type="button" role="tab">{{ __('Unpaid fines') }} <span class="badge text-bg-secondary">{{ $unpaidFines->count() }}</span></button>
     </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-reservations" type="button" role="tab">{{ __('Reservation queue') }} <span class="badge text-bg-secondary">{{ $pendingReservations->count() }}</span></button>
+    </li>
 </ul>
 
 <div class="tab-content card border-0 border-top-0 shadow-sm rounded-0 rounded-bottom">
@@ -116,6 +119,40 @@
             </table>
         </div>
     </div>
+
+    <div class="tab-pane fade card-body" id="tab-reservations" role="tabpanel">
+        <div class="table-responsive">
+            <table class="table table-hover datatable w-100" data-order='[[2,"asc"]]' data-empty="{{ __('The reservation queue is empty.') }}">
+                <thead>
+                    <tr>
+                        <th>{{ __('Member') }}</th>
+                        <th>{{ __('Title') }}</th>
+                        <th>{{ __('Reserved') }}</th>
+                        <th>{{ __('Hold expires') }}</th>
+                        <th class="no-sort text-end">{{ __('Action') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($pendingReservations as $reservation)
+                        <tr>
+                            <td>{{ $reservation->user->name }}<div class="small text-body-secondary">{{ $reservation->user->membership_number }}</div></td>
+                            <td>{{ $reservation->book->title }}</td>
+                            <td data-order="{{ $reservation->reserved_at->timestamp }}">{{ $reservation->reserved_at->translatedFormat('d M Y H:i') }}</td>
+                            <td>{{ $reservation->expires_at?->translatedFormat('d M Y') ?? __('Awaiting copy') }}</td>
+                            <td class="text-end">
+                                <button type="button" class="btn btn-outline-primary btn-sm"
+                                        data-bs-toggle="modal" data-bs-target="#checkoutModal"
+                                        data-member="{{ $reservation->user->membership_number ?? $reservation->user->email }}"
+                                        data-isbn="{{ $reservation->book->isbn }}">
+                                    {{ __('Issue') }}
+                                </button>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
 </div>
 
 <div class="modal fade" id="checkoutModal" tabindex="-1" aria-labelledby="checkoutModalLabel" aria-hidden="true">
@@ -177,6 +214,14 @@
 <script>
     (function () {
         const fineWarning = @json(__('Overdue by :days day(s). A fine of :amount will be issued.'));
+
+        document.getElementById('checkoutModal').addEventListener('show.bs.modal', function (event) {
+            const trigger = event.relatedTarget;
+            if (trigger && trigger.dataset.isbn) {
+                this.querySelector('[name="member"]').value = trigger.dataset.member;
+                this.querySelector('[name="isbn"]').value = trigger.dataset.isbn;
+            }
+        });
 
         document.getElementById('returnModal').addEventListener('show.bs.modal', function (event) {
             const d = event.relatedTarget.dataset;

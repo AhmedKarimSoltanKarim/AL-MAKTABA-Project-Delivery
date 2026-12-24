@@ -90,6 +90,22 @@ class Tc03OutOfStockPreventionTest extends TestCase
         $this->assertDatabaseCount('borrow_records', 0);
     }
 
+    #[TestDox('TC-03.5 Copies on hold for an earlier reservation are not issued to other members')]
+    public function test_tc_03_reserved_copy_is_held_for_queue_head(): void
+    {
+        $book = Book::factory()->copies(1)->create();
+        $holder = $this->member();
+        $this->circulation()->reserve($holder, $book);
+
+        $this->expectException(CirculationException::class);
+
+        try {
+            $this->issue($this->member(), $book);
+        } finally {
+            $this->assertSame(1, $book->fresh()->available_copies);
+        }
+    }
+
     #[TestDox('TC-03.6 Return never pushes available copies above total copies')]
     public function test_tc_03_return_does_not_exceed_total(): void
     {

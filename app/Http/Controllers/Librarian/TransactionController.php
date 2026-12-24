@@ -10,6 +10,7 @@ use App\Http\Requests\CheckoutRequest;
 use App\Models\Book;
 use App\Models\BorrowRecord;
 use App\Models\Fine;
+use App\Models\Reservation;
 use App\Models\User;
 use App\Services\CirculationService;
 use Illuminate\Http\RedirectResponse;
@@ -28,6 +29,7 @@ class TransactionController extends Controller
         return view('librarian.desk', [
             'activeLoans' => BorrowRecord::active()->with(['user', 'book'])->orderBy('due_at')->get(),
             'unpaidFines' => Fine::unpaid()->with('borrowRecord.user', 'borrowRecord.book')->latest()->get(),
+            'pendingReservations' => Reservation::holding()->with(['user', 'book'])->orderBy('reserved_at')->get(),
             'stats' => [
                 'active' => BorrowRecord::active()->count(),
                 'overdue' => BorrowRecord::active()->where('due_at', '<', now())->count(),

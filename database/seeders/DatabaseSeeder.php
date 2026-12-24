@@ -87,9 +87,9 @@ class DatabaseSeeder extends Seeder
 
     /**
      * A little history so dashboards are not empty: two overdue loans,
-     * one late return with a fine.
+     * one late return with a fine, and a pending reservation.
      *
-     * @param  array<string, Book>  $books
+     * @param array<string, Book> $books
      */
     private function seedCirculation(
         CirculationService $circulation,
@@ -99,18 +99,16 @@ class DatabaseSeeder extends Seeder
         array $books,
     ): void {
         Carbon::setTestNow(now()->subDays(25));
+        $circulation->checkout($member, $books['9780132350884'], $librarian);
+        $late = $circulation->checkout($member, $books['9780385264662'], $librarian);
+        $circulation->checkout($other, $books['9780062316097'], $librarian);
 
-        try {
-            $circulation->checkout($member, $books['9780132350884'], $librarian);
-            $late = $circulation->checkout($member, $books['9780385264662'], $librarian);
-            $circulation->checkout($other, $books['9780062316097'], $librarian);
+        Carbon::setTestNow(now()->addDays(20));
+        $circulation->returnBook($late, $librarian);
 
-            Carbon::setTestNow(now()->addDays(20));
-            $circulation->returnBook($late, $librarian);
-        } finally {
-            Carbon::setTestNow();
-        }
-
+        Carbon::setTestNow();
         $circulation->checkout($other, $books['9781449373320'], $librarian);
+        $circulation->reserve($member, $books['9780394404288']);
+        $circulation->markOverdueLoans();
     }
 }

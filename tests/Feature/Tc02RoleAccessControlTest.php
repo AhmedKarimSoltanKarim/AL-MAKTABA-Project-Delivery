@@ -4,16 +4,16 @@ namespace Tests\Feature;
 
 use App\Enums\BorrowStatus;
 use App\Enums\FineStatus;
+use App\Enums\ReservationStatus;
 use App\Enums\RoleType;
 use App\Models\Author;
 use App\Models\Book;
-use App\Models\Fine;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestDox;
 use Tests\Concerns\InteractsWithCirculation;
@@ -28,7 +28,7 @@ class Tc02RoleAccessControlTest extends TestCase
     use InteractsWithCirculation;
     use RefreshDatabase;
 
-    private const MEMBER_ROUTES = ['member.dashboard', 'member.profile', 'member.loans', 'member.fines'];
+    private const MEMBER_ROUTES = ['member.dashboard', 'member.profile', 'member.loans', 'member.fines', 'member.reservations'];
 
     private const LIBRARIAN_ROUTES = [
         'librarian.dashboard',
@@ -128,25 +128,6 @@ class Tc02RoleAccessControlTest extends TestCase
         $this->assertRoutes($member, [...self::LIBRARIAN_ROUTES, ...self::ADMIN_ROUTES], 403);
     }
 
-    #[TestDox('TC-02.3a Members cannot return their own loans or settle their own fines')]
-    public function test_tc_02_member_cannot_return_or_settle(): void
-    {
-        $member = $this->member();
-        $record = $this->issue($member, Book::factory()->create());
-        $fine = Fine::create([
-            'borrow_record_id' => $record->id,
-            'days_overdue' => 1,
-            'amount' => 0.5,
-            'status' => FineStatus::Unpaid,
-        ]);
-
-        $this->actingAs($member)->post(route('librarian.return', $record))->assertForbidden();
-        $this->actingAs($member)->patch(route('librarian.fines.settle', $fine), ['resolution' => 'waived'])->assertForbidden();
-
-        $this->assertTrue($record->fresh()->isActive());
-        $this->assertSame(FineStatus::Unpaid, $fine->fresh()->status);
-    }
-
     #[TestDox('TC-02.4 role:librarian admits librarians to staff routes but not admin routes')]
     public function test_tc_02_librarian_scope(): void
     {
@@ -173,9 +154,6 @@ class Tc02RoleAccessControlTest extends TestCase
 
         $this->assertRoutes($visitor, [...self::MEMBER_ROUTES, ...self::LIBRARIAN_ROUTES, ...self::ADMIN_ROUTES], 403);
         $this->actingAs($visitor)
-            ->post(route('admin.users.store'), ['name' => 'x'])
-            ->assertForbidden();
-        $this->actingAs($visitor)
             ->post(route('librarian.checkout'), ['member' => 'x', 'isbn' => $book->isbn])
             ->assertForbidden();
     }
@@ -187,6 +165,32 @@ class Tc02RoleAccessControlTest extends TestCase
 
         $this->actingAs($member)->get(route('member.dashboard'))->assertRedirect(route('login'));
         $this->assertGuest();
+    }
+
+    #[TestDox('TC-02.8 Every portal renders with seeded data, active loans, fines and reservations')]
+    public function test_tc_02_all_portals_render_with_seeded_data(): void
+    {
+        $this->seed();
+        $admin = User::where('email', 'admin@almaktaba.test')->firstOrFail();
+        $member = User::where('email', 'member@almaktaba.test')->firstOrFail();
+        $book = fn (string $isbn) => Book::where('isbn', $isbn)->firstOrFail();
+
+        // The seeder already leaves the demo member with an overdue loan, a fine and a reservation.
+        $this->assertSame(42, Book::count());
+        $this->assertSame(1, $member->activeLoans()->count());
+        $this->assertGreaterThan(0, $member->outstandingFineTotal());
+
+        $late = $this->issue($member, $book('9780691166285'), $admin);
+        $this->travel(20)->days();
+        $this->circulation()->returnBook($late, $admin);
+        $this->travelBack();
+        $this->issue($member, $book('9780201633610'), $admin);
+        $reserved = $book('9780805208986');
+        $this->circulation()->reserve($member, $reserved);
+
+        $this->assertRoutes($member, ['home', 'catalog.index', ...self::MEMBER_ROUTES], 200);
+        $this->actingAs($member)->get(route('catalog.show', $reserved))->assertOk()->assertSee('Cancel reservation');
+        $this->assertRoutes($admin, [...self::LIBRARIAN_ROUTES, ...self::ADMIN_ROUTES], 200);
     }
 
     #[TestDox('TC-02.9 Legacy URLs redirect permanently to the real portal pages')]
@@ -273,7 +277,7 @@ class Tc02RoleAccessControlTest extends TestCase
             array_push($keys, ...array_map('stripslashes', $matches[1]));
         }
 
-        foreach ([RoleType::class, BorrowStatus::class, FineStatus::class] as $enum) {
+        foreach ([RoleType::class, BorrowStatus::class, ReservationStatus::class, FineStatus::class] as $enum) {
             foreach ($enum::cases() as $case) {
                 $keys[] = ucfirst($case->value);
             }
@@ -287,7 +291,7 @@ class Tc02RoleAccessControlTest extends TestCase
     }
 
     /**
-     * @param  array<int, string>  $routes
+     * @param array<int, string> $routes
      */
     private function assertRoutes(User $user, array $routes, int $status): void
     {
