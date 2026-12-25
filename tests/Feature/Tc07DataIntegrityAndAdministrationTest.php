@@ -77,6 +77,29 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
         }
     }
 
+    #[TestDox('TC-07.4a A checkout landing between the history check and a book delete is reported, not a server error')]
+    public function test_tc_07_concurrent_checkout_during_book_delete_is_rejected(): void
+    {
+        $librarian = $this->librarian();
+        $book = Book::factory()->create();
+
+        $injected = false;
+        DB::listen(function ($query) use (&$injected, $book, $librarian): void {
+            if (! $injected && str_contains($query->sql, 'exists') && str_contains($query->sql, 'borrow_records')) {
+                $injected = true;
+                $this->issue($this->member(), $book, $librarian);
+            }
+        });
+
+        $this->actingAs($librarian)
+            ->delete(route('librarian.inventory.books.destroy', $book))
+            ->assertSessionHas('error', __('Books with circulation history cannot be deleted.'));
+
+        $this->assertTrue($injected, 'The concurrent checkout was not injected.');
+        $this->assertModelExists($book);
+        $this->assertSame(1, $book->borrowRecords()->count());
+    }
+
     #[TestDox('TC-07.5 Staff referenced by audit columns cannot be hard-deleted')]
     public function test_tc_07_audit_staff_blocks_hard_delete(): void
     {
@@ -99,6 +122,37 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
             } catch (QueryException) {
                 $this->assertModelExists($parent);
             }
+        }
+    }
+
+    #[TestDox('TC-07.6a A book catalogued between the check and an author or category delete is reported, not a server error')]
+    public function test_tc_07_concurrent_book_during_parent_delete_is_rejected(): void
+    {
+        $librarian = $this->librarian();
+        $cases = [
+            ['librarian.inventory.authors.destroy', Author::factory()->create(), 'author_id', __('Authors with catalogued books cannot be deleted.')],
+            ['librarian.inventory.categories.destroy', Category::factory()->create(), 'category_id', __('Categories containing books cannot be deleted.')],
+        ];
+
+        // [column, id] of the parent the next books exists() check should race with.
+        $target = null;
+        DB::listen(function ($query) use (&$target): void {
+            if ($target !== null && str_contains($query->sql, 'exists') && str_contains($query->sql, 'books')) {
+                [$column, $id] = $target;
+                $target = null;
+                Book::factory()->create([$column => $id]);
+            }
+        });
+
+        foreach ($cases as [$route, $parent, $column, $error]) {
+            $target = [$column, $parent->id];
+
+            $this->actingAs($librarian)
+                ->delete(route($route, $parent))
+                ->assertSessionHas('error', $error);
+
+            $this->assertNull($target, 'The concurrent book was not injected.');
+            $this->assertModelExists($parent);
         }
     }
 
@@ -270,7 +324,29 @@ class Tc07DataIntegrityAndAdministrationTest extends TestCase
         $this->assertSame(1, $member->borrowRecords()->count(), 'The concurrent checkout must survive.');
     }
 
-    #[TestDox('TC-07.10b Collected-fines metric sums only paid fines')]
+    #[TestDox('TC-07.10b Dashboard reports catalogue and circulation analytics')]
+    public function test_tc_07_dashboard_analytics(): void
+    {
+        $first = Book::factory()->copies(2)->create();
+        $second = Book::factory()->copies(3)->create();
+
+        $this->travel(-(config('library.loan_period_days') + 1))->days();
+        $this->issue($this->member(), $first);
+        $this->travelBack();
+        $this->issue($this->member(), $second);
+        $this->circulation()->reserve($this->member(), $first);
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('roleCounts', fn ($counts) => (int) $counts['admin'] === 1)
+            ->assertViewHas('stats', fn (array $stats) => $stats['titles'] === 2 && $stats['copies'] === 5
+                && $stats['activeLoans'] === 2 && $stats['overdue'] === 1 && $stats['pendingReservations'] === 1
+                && $stats['unpaidFines'] === 0.0 && $stats['collectedFines'] === 0.0)
+            ->assertViewHas('recentLoans', fn ($loans) => $loans->count() === 2);
+    }
+
+    #[TestDox('TC-07.10c Collected-fines metric sums only paid fines')]
     public function test_tc_07_dashboard_collected_fines_counts_paid_only(): void
     {
         $book = Book::factory()->copies(5)->create();

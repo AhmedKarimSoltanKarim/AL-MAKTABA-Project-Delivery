@@ -13,7 +13,7 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // Requires the OS to call `php artisan schedule:run` every minute (see README).
+        // Requires the OS to call `php artisan schedule:run` every minute.
         $schedule->command('library:sweep')
             ->hourly()
             // Lock expires after 10 minutes, so a killed run cannot block the sweep for the

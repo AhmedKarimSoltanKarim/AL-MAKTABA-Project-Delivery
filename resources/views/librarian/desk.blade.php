@@ -138,7 +138,7 @@
                             <td>{{ $reservation->user->name }}<div class="small text-body-secondary">{{ $reservation->user->membership_number }}</div></td>
                             <td>{{ $reservation->book->title }}</td>
                             <td data-order="{{ $reservation->reserved_at->timestamp }}">{{ $reservation->reserved_at->translatedFormat('d M Y H:i') }}</td>
-                            <td>{{ $reservation->expires_at?->translatedFormat('d M Y') ?? __('Awaiting copy') }}</td>
+                            <td data-order="{{ $reservation->expires_at?->timestamp }}">{{ $reservation->expires_at?->translatedFormat('d M Y') ?? __('Awaiting copy') }}</td>
                             <td class="text-end">
                                 <button type="button" class="btn btn-outline-primary btn-sm"
                                         data-bs-toggle="modal" data-bs-target="#checkoutModal"

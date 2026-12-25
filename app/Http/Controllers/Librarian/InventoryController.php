@@ -9,6 +9,7 @@ use App\Http\Requests\CategoryRequest;
 use App\Models\Author;
 use App\Models\Book;
 use App\Models\Category;
+use App\Services\CirculationService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -40,9 +41,9 @@ class InventoryController extends Controller
         return back()->with('success', __('Book ":title" added.', ['title' => $book->title]));
     }
 
-    public function updateBook(BookRequest $request, Book $book): RedirectResponse
+    public function updateBook(BookRequest $request, Book $book, CirculationService $circulation): RedirectResponse
     {
-        $updated = DB::transaction(function () use ($request, $book): Book {
+        $updated = DB::transaction(function () use ($request, $book, $circulation): Book {
             /** @var Book $locked */
             $locked = Book::query()->whereKey($book->id)->lockForUpdate()->firstOrFail();
             $data = $request->validated();
@@ -62,6 +63,9 @@ class InventoryController extends Controller
             $locked->fill($data);
             $locked->available_copies = (int) $data['total_copies'] - $onLoan;
             $locked->save();
+
+            // Added copies are held for the reservation queue, so their pickup windows start now.
+            $circulation->promoteNextInQueue($locked);
 
             return $locked;
         });

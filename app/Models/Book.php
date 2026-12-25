@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\BorrowStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,7 +14,12 @@ class Book extends Model
     use HasFactory;
     use HasUuids;
 
-    // available_copies is left out on purpose: only CirculationService touches it, under a row lock.
+    /**
+     * available_copies is left out on purpose: CirculationService and the inventory
+     * controller set it explicitly, under a row lock once the book exists.
+     *
+     * @var array<int, string>
+     */
     protected $fillable = [
         'category_id',
         'author_id',
@@ -65,11 +69,6 @@ class Book extends Model
         return $this->reservations()
             ->holding()
             ->orderBy('reserved_at');
-    }
-
-    public function activeLoanCount(): int
-    {
-        return $this->borrowRecords()->whereIn('status', BorrowStatus::active())->count();
     }
 
     public function isAvailable(): bool
