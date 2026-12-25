@@ -28,7 +28,7 @@
                             <td><a href="{{ route('catalog.show', $reservation->book) }}">{{ $reservation->book->title }}</a></td>
                             <td>{{ $reservation->book->author->name }}</td>
                             <td data-order="{{ $reservation->reserved_at->timestamp }}">{{ $reservation->reserved_at->translatedFormat('d M Y H:i') }}</td>
-                            <td>{{ $reservation->expires_at?->translatedFormat('d M Y') ?? __('Awaiting copy') }}</td>
+                            <td data-order="{{ $reservation->expires_at?->timestamp }}">{{ $reservation->expires_at?->translatedFormat('d M Y') ?? __('Awaiting copy') }}</td>
                             <td>@include('partials.status-badge', ['status' => $reservation->status])</td>
                             <td class="text-end">
                                 @if ($reservation->status === \App\Enums\ReservationStatus::Pending)

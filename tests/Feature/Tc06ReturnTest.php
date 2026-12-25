@@ -127,6 +127,33 @@ class Tc06ReturnTest extends TestCase
         $this->assertNull($second->fresh()->expires_at);
     }
 
+    #[TestDox('TC-06.3d Adding copies in inventory starts the pickup window of a waiting member')]
+    public function test_tc_06_added_copy_promotes_next_in_queue(): void
+    {
+        $book = Book::factory()->copies(1)->create();
+        $this->issue($this->member(), $book); // shelf empty
+        $waiting = $this->circulation()->reserve($this->member(), $book);
+
+        $this->assertNull($waiting->expires_at);
+
+        $this->actingAs($this->librarian())
+            ->put(route('librarian.inventory.books.update', $book), [
+                'category_id' => $book->category_id,
+                'author_id' => $book->author_id,
+                'isbn' => $book->isbn,
+                'title' => $book->title,
+                'language' => $book->language,
+                'total_copies' => 2,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(1, $book->fresh()->available_copies);
+        $this->assertTrue(
+            $waiting->fresh()->expires_at?->isSameDay(now()->addDays(config('library.reservation_hold_days'))),
+            'The added copy is held for the queue, so its pickup window must start.'
+        );
+    }
+
     #[TestDox('TC-06.4 library:sweep flags overdue loans and expires stale holds')]
     public function test_tc_06_sweep_marks_overdue_and_expires_holds(): void
     {

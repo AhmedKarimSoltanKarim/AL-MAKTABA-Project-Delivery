@@ -264,7 +264,7 @@ class CirculationService
      * Caller must hold the lock on $book. Each live pickup window holds one shelf copy;
      * every remaining shelf copy starts the window of the next waiting member, in order.
      */
-    private function promoteNextInQueue(Book $book): void
+    public function promoteNextInQueue(Book $book): void
     {
         // Re-read: callers may have changed stock with a query-builder increment.
         $available = (int) Book::query()->whereKey($book->getKey())->value('available_copies');
